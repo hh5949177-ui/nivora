@@ -182,6 +182,15 @@ def anime_play():
         return fail(e)
 
 
+@app.get("/api/anime/embed")
+def anime_embed():
+    try:
+        html = nonton.embed_html(request.args.get("u", ""), _base())
+        return Response(html, mimetype="text/html", headers={"Cache-Control": "no-store"})
+    except Exception as e:  # noqa: BLE001
+        return Response(f"<body style='font:14px sans-serif;padding:18px;color:#999;background:#111'>Gagal memuat pemutar: {str(e)[:160]}</body>", 502, mimetype="text/html")
+
+
 @app.get("/api/anime/proxy")
 def anime_proxy():
     """Proxy media (mp4/HLS/subtitle) dengan Referer situs asli + Range; playlist HLS ditulis ulang."""

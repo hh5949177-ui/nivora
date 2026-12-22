@@ -308,6 +308,7 @@ export function animeWatch(root, id, epStr) {
         clear(stage);
         if (r.kind === 'embed') iframe(r.url); else video(r.url, r.kind, data.subtitles, st.ref);
       } else if (st.kind === 'hls' || st.kind === 'mp4') { clear(stage); video(st.url, st.kind, data.subtitles, st.ref); }
+      else if (st.kind === 'embed') { clear(stage); iframe('/api/anime/embed?u=' + encodeURIComponent(st.url) + (S.settings.animeBase ? '&base=' + encodeURIComponent(S.settings.animeBase) : '')); }
       else { clear(stage); iframe(st.url); }
     } catch (e) { if (!alive || my !== token) return; clear(stage); stage.append(errorBox(e.message, () => choose(st))); }
   }

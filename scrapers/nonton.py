@@ -534,11 +534,13 @@ def episode(slug: str, ep: int, base: str | None = None) -> dict:
                 direct.append({"server": h2, "quality": _quality(m), "label": f"{h2} (langsung)", "kind": _kind(m), "url": m, "ref": st["url"]})
                 break
         streams = [x for i, x in enumerate(direct + streams) if x["url"] not in {y["url"] for y in (direct + streams)[:i]}]
-        order = {"hls": 0, "mp4": 0, "iframe": 1}  # video langsung dulu (bisa tahan-2× & kontrol kustom)
+        twins = [{**x, "kind": "embed", "label": x["label"] + " · proxy"} for x in streams if x["kind"] == "iframe"]
+        streams = streams + twins  # versi proxy: halaman embed disajikan dari server kita (lolos blokir bingkai)
+        order = {"hls": 0, "mp4": 0, "iframe": 1, "embed": 2}  # video langsung dulu (bisa tahan-2× & kontrol kustom)
         streams.sort(key=lambda s: (order[s["kind"]], 1 if s.get("internal") else 0))
-        for i, s in enumerate(streams[:14]):
+        for i, s in enumerate(streams[:20]):
             s["id"] = str(i)
-        streams = streams[:14]
+        streams = streams[:20]
         if not streams:
             raise RuntimeError("Link stream tidak ditemukan di halaman episode")
         t = _txt(soup.find("h1")) or d["title"]
@@ -564,6 +566,26 @@ def open_media(url: str, range_header: str | None = None, base: str | None = Non
     if range_header:
         h["Range"] = range_header
     return _s.get(url, headers=h, stream=True, timeout=30, allow_redirects=True)
+
+
+def embed_html(url: str, base: str | None = None) -> str:
+    """Ambil halaman embed lewat server (Referer situs) dan sajikan dari origin kita agar tidak diblokir X-Frame-Options."""
+    from html import escape
+
+    p = urlparse(url)
+    if p.scheme not in ("http", "https") or not p.hostname or not is_public(p.hostname):
+        raise ValueError("URL tidak diizinkan")
+    b = base or default_base()
+    r = _s.get(url, headers={"User-Agent": UAS[0], "Referer": b + "/", "Accept-Language": "id-ID,id;q=0.9"}, timeout=15, allow_redirects=True)
+    if r.status_code >= 400:
+        raise RuntimeError(f"HTTP {r.status_code} dari server video")
+    if "html" not in r.headers.get("content-type", "").lower():
+        raise RuntimeError("Respons bukan halaman HTML")
+    html = re.sub(r"<meta[^>]+http-equiv=[\"']?content-security-policy[^>]*>", "", r.text, flags=re.I)
+    inj = f'<base href="{escape(r.url)}"><meta name="referrer" content="origin">'
+    if re.search(r"<head[^>]*>", html, re.I):
+        return re.sub(r"(<head[^>]*>)", lambda m: m.group(1) + inj, html, count=1, flags=re.I)
+    return inj + html
 
 
 def inspect(path: str, base: str | None = None) -> dict:
