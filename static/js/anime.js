@@ -110,7 +110,8 @@ export function animeDetail(root, id) {
   body.append(h('div', { class: 'hero sk' }, h('div', { class: 'hero-cover shimmer' })), h('div', { class: 'status' }, h('div', { class: 'loader' })));
   root.append(h('div', { class: 'view detail' }, top, body));
 
-  aapi(`/anime/detail/${id}`).then((d) => {
+  const detailP = aapi(`/anime/detail/${id}`);
+  detailP.then((d) => {
     if (!alive) return; clear(body);
     const eps = d.episodes || [];
     const last = loadHist().find((x) => String(x.id) === String(d.id));
@@ -352,7 +353,9 @@ export function animeWatch(root, id, epStr) {
   async function load() {
     clear(stage); stage.append(h('div', { class: 'loader' })); clear(note); clear(qrow);
     try {
-      data = await aapi(`/anime/episode/${id}/${ep}`);
+      let epSlug = '';
+      try { const d0 = await detailP; const e0 = (d0.episodes || []).find((e) => e.number === ep); epSlug = (e0 && e0.slug) || ''; } catch {}
+      data = await aapi(`/anime/episode/${id}/${ep}`, epSlug ? { s: epSlug } : {});
       if (!alive) return;
       const list = data.streams || [];
       renderQ();

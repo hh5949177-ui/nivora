@@ -33,8 +33,7 @@ def _no_cache(resp):
 if MOCK:
     from scrapers import mock
 else:
-    from scrapers import komiku, nonton
-    from scrapers import admusify as music
+    from scrapers import admusify, komiku, music, nonton
 
 if MOCK:  # music.py butuh ytscrape; di mode demo cukup daftar kategori
     CATS = [
@@ -51,6 +50,17 @@ if MOCK:  # music.py butuh ytscrape; di mode demo cukup daftar kategori
 def ok(data, **extra):
     resp = jsonify({"data": data, **extra})
     resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.after_request
+def _edge_cache(resp):
+    """Di Vercel: biarkan CDN menyimpan respons daftar/detail sebentar (mengurangi permintaan ke situs sumber & mencegah HTTP 429)."""
+    if os.getenv("VERCEL") and request.method == "GET" and resp.status_code == 200:
+        p = request.path
+        if p.startswith(("/api/anime/list", "/api/anime/search", "/api/anime/detail", "/api/anime/episode", "/api/comics/")) or (
+                p.startswith("/api/music/search")):
+            resp.headers["Cache-Control"] = "public, s-maxage=600, stale-while-revalidate=1800"
     return resp
 
 
@@ -168,7 +178,7 @@ def anime_inspect():
 @app.get("/api/anime/episode/<aid>/<int:ep>")
 def anime_episode(aid, ep):
     try:
-        return ok(mock.anime_episode(int(aid) if aid.isdigit() else 0, ep) if MOCK else nonton.episode(aid, ep, _base()))
+        return ok(mock.anime_episode(int(aid) if aid.isdigit() else 0, ep) if MOCK else nonton.episode(aid, ep, _base(), request.args.get("s") or None))
     except Exception as e:  # noqa: BLE001
         return fail(e)
 
@@ -333,11 +343,16 @@ def music_search():
         return fail(e)
 
 
+def _mm(vid):
+    """Id lagu panjang berawalan 'a' = sumber ADMUSIFY (lama); selain itu YouTube Music (videoId 11 karakter)."""
+    return admusify if len(vid) > 11 and vid.startswith("a") else music
+
+
 @app.get("/api/music/audio/<vid>")
 def music_audio(vid):
     """Cek apakah audio tersedia (dipakai UI untuk menampilkan alasan error yang jelas)."""
     try:
-        i = music.audio_info(vid)
+        i = _mm(vid).audio_info(vid)
         return ok({"mime": i["mime"], "bitrate": i["bitrate"], "length": i["length"], "full": i.get("full")})
     except Exception as e:  # noqa: BLE001
         return fail(e, getattr(e, "code", 502))
@@ -349,7 +364,7 @@ def music_stream(vid):
     if MOCK:
         return ("", 404)
     try:
-        up = music.open_stream(vid, _clamp_range(request.headers.get("Range")))
+        up = _mm(vid).open_stream(vid, _clamp_range(request.headers.get("Range")))
     except Exception as e:  # noqa: BLE001
         app.logger.warning("stream %s gagal: %r", vid, e)
         return jsonify({"error": str(e)}), getattr(e, "code", 502)

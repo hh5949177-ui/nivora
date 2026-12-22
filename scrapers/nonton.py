@@ -55,7 +55,7 @@ def fetch(path: str, *, json_mode: bool = False, base: str | None = None, timeou
     errs = []
     for b in _bases(base):
         url = path if path.startswith("http") else b + path
-        for attempt in range(1 if os.getenv("VERCEL") else 3):  # di serverless: gagal cepat (batas waktu fungsi)
+        for attempt in range(3):  # di serverless hanya diulang bila HTTP 429 (batas waktu fungsi)
             try:
                 r = _s.get(
                     url,
@@ -73,11 +73,20 @@ def fetch(path: str, *, json_mode: bool = False, base: str | None = None, timeou
                     errs.append(f"{b} → " + (f"HTTP {r.status_code}" if r.status_code >= 400 else "diblokir Cloudflare (tantangan browser)"))
                     if r.status_code == 404:
                         break
-                    time.sleep(0.8 * (attempt + 1))
+                    if os.getenv("VERCEL") and r.status_code != 429:
+                        break
+                    try:
+                        ra = float(r.headers.get("Retry-After") or 0)
+                    except ValueError:
+                        ra = 0
+                    time.sleep(min(ra, 2.5) if ra else (1.3 * (attempt + 1) if r.status_code == 429 else 0.8 * (attempt + 1)))
                     continue
                 _good[:] = [b]
                 return r.text, b
             except requests.RequestException as e:
+                if os.getenv("VERCEL"):
+                    errs.append(f"{b} → {e.__class__.__name__}")
+                    break
                 msg = re.sub(r"\s+", " ", str(e))
                 m = re.search(r"(certificate verify failed[^)]*|Name or service not known|timed out|Connection refused|reset by peer)", msg)
                 errs.append(f"{b} → {e.__class__.__name__}" + (f" ({m.group(1)[:70]})" if m else ""))
@@ -460,11 +469,18 @@ def _peek(url: str, ub: str) -> str:
 MEDIA_RE = re.compile(r"https?:\\?/\\?/(?:[^\s\"'<>\\]|\\/)+?(?:\.m3u8|\.mp4)(?:[^\s\"'<>\\]|\\/)*", re.I)
 
 
-def episode(slug: str, ep: int, base: str | None = None) -> dict:
+def episode(slug: str, ep: int, base: str | None = None, ep_slug: str | None = None) -> dict:
     def go():
-        d = detail(slug, base)
-        cur = next((e for e in d["episodes"] if e["number"] == ep), None)
+        if ep_slug and re.fullmatch(r"[\w.-]+", ep_slug):  # slug episode dari daftar detail: lewati pengambilan halaman anime (hemat permintaan)
+            d = {"title": "", "slug": slug, "episodes": []}
+            cur = {"number": ep, "slug": ep_slug, "url": None, "title": f"Episode {ep}"}
+        else:
+            d = detail(slug, base)
+            cur = next((e for e in d["episodes"] if e["number"] == ep), None)
         text = ub = None
+        if cur and not cur.get("url"):
+            text, ub = fetch("/" + cur["slug"], base=base)
+            cur["url"] = f"{ub}/{cur['slug']}"
         if not cur:  # daftar episode bisa tak lengkap (halaman hanya memuat sebagian): coba tebak URL dari pola episode yang ada
             guesses = []
             for e in d["episodes"][:1]:
@@ -565,7 +581,7 @@ def episode(slug: str, ep: int, base: str | None = None) -> dict:
                "streams": [(x["label"], x["kind"], x["url"][:90]) for x in streams]}
         return {"id": slug, "episode": ep, "title": t, "streams": streams, "subtitles": [], "pageUrl": cur["url"], "base": ub, "debug": dbg}
 
-    return cached(f"n:ep:{slug}:{ep}:{base}", 600, go)
+    return cached(f"n:ep:{slug}:{ep}:{ep_slug}:{base}", 600, go)
 
 
 def open_media(url: str, range_header: str | None = None, base: str | None = None, ref: str | None = None):
