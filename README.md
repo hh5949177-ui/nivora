@@ -86,3 +86,6 @@ Server ini mendukung streaming panjang (musik, video anime) yang tidak bisa di V
 YouTube, Komiku dan situs anime memblokir IP datacenter (Vercel/Render). Jalankan di HP (Termux) lalu buka lewat Cloudflare Tunnel:
 `APP_PASSWORD=rahasia123 sh tunnel.sh` → salin alamat `https://...trycloudflare.com`. Alamat berubah tiap dijalankan ulang.
 `APP_PASSWORD` (opsional) menambah kata sandi dasar; wajib bila alamat dibagikan.
+
+## Sumber musik: ADMUSIFY
+`scrapers/admusify.py` (port dari `vendor/admusify.js`). Alamat lain: env `ADMUSIFY_URL`; proxy keluar: `MUSIC_PROXY`. Lagu lama di Library yang berasal dari YouTube tidak bisa diputar lagi — cari ulang. `scrapers/music.py` (YouTube) tidak lagi dipakai selain daftar kategori.

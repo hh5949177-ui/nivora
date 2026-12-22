@@ -210,6 +210,8 @@ const D = [
   ['Batal', 'Cancel', 'Cancelar', 'キャンセル'],
   ['Gagal memuat', 'Failed to load', 'Error al cargar', '読み込みに失敗しました'],
   ['Coba lagi', 'Try again', 'Reintentar', '再試行'],
+  ['Otomatis', 'Auto', 'Automático', '自動'],
+  ['Server lain', 'Other servers', 'Otros servidores', '他のサーバー'],
   ['Server terlalu lama merespons (timeout)', 'The server took too long to respond (timeout)', 'El servidor tardó demasiado (tiempo agotado)', 'サーバーの応答が遅すぎます（タイムアウト）'],
   ['Tidak bisa terhubung ke server', 'Cannot connect to the server', 'No se puede conectar al servidor', 'サーバーに接続できません'],
   // nama tema (kata per kata, lihat THEME_WORDS)

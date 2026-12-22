@@ -33,7 +33,8 @@ def _no_cache(resp):
 if MOCK:
     from scrapers import mock
 else:
-    from scrapers import komiku, music, nonton
+    from scrapers import komiku, nonton
+    from scrapers import admusify as music
 
 if MOCK:  # music.py butuh ytscrape; di mode demo cukup daftar kategori
     CATS = [
@@ -337,7 +338,7 @@ def music_audio(vid):
     """Cek apakah audio tersedia (dipakai UI untuk menampilkan alasan error yang jelas)."""
     try:
         i = music.audio_info(vid)
-        return ok({"mime": i["mime"], "bitrate": i["bitrate"], "length": i["length"]})
+        return ok({"mime": i["mime"], "bitrate": i["bitrate"], "length": i["length"], "full": i.get("full")})
     except Exception as e:  # noqa: BLE001
         return fail(e, getattr(e, "code", 502))
 
@@ -348,10 +349,13 @@ def music_stream(vid):
     if MOCK:
         return ("", 404)
     try:
-        up = music.open_stream(vid, request.headers.get("Range"))
+        up = music.open_stream(vid, _clamp_range(request.headers.get("Range")))
     except Exception as e:  # noqa: BLE001
         app.logger.warning("stream %s gagal: %r", vid, e)
         return jsonify({"error": str(e)}), getattr(e, "code", 502)
+    if os.getenv("VERCEL") and up.status_code == 200 and int(up.headers.get("Content-Length") or 0) > 4_000_000:
+        up.close()
+        return jsonify({"error": "Audio terlalu besar untuk dialirkan lewat Vercel"}), 502
     h = {"Accept-Ranges": "bytes", "Cache-Control": "no-store"}
     for k in ("Content-Type", "Content-Length", "Content-Range"):
         if up.headers.get(k):

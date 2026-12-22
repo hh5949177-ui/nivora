@@ -251,13 +251,13 @@ export function animeWatch(root, id, epStr) {
     }
   }
   const title = h('h2', { class: 'w-title' }, 'Memuat…'), sub = h('div', { class: 'muted small' }, 'Episode ' + ep);
-  const servers = h('div', { class: 'chips hscroll' });
+  const qrow = h('div', { class: 'chips hscroll qrow' });
   const note = h('div', { class: 'w-note' });
   const info = h('button', { class: 'btn tonal tiny', onclick: () => openSheet({ title: 'Info teknis', content: h('pre', { class: 'diag-pre' }, JSON.stringify(data && data.debug || {}, null, 1)) }) }, 'Info teknis');
   const prev = h('a', { class: 'btn tonal disabled', href: '#' }, h('span', { html: icon('prev') }), 'Sebelumnya');
   const next = h('a', { class: 'btn filled disabled', href: '#' }, 'Berikutnya', h('span', { html: icon('next') }));
   const top = h('div', { class: 'topbar static' }, ib('back', () => (location.hash = `#/anime/${id}`), 'solid', 'Kembali'), h('div', { class: 'tb-title' }, title, sub));
-  root.append(h('div', { class: 'view watch' }, top, frame, servers, note, h('div', { class: 'row' }, info), h('div', { class: 'row gap w-nav' }, prev, h('div', { class: 'grow' }), next)));
+  root.append(h('div', { class: 'view watch' }, top, frame, qrow, note, h('div', { class: 'row' }, info), h('div', { class: 'row gap w-nav' }, prev, h('div', { class: 'grow' }), next)));
 
   aapi(`/anime/detail/${id}`).then((d) => {
     if (!alive) return; detail = d; title.textContent = d.title;
@@ -266,7 +266,35 @@ export function animeWatch(root, id, epStr) {
     if (i >= 0) { link(prev, nums[i - 1]); link(next, nums[i + 1]); }
   }).catch(() => {});
 
-  let cur = null, hops = 0;
+  let cur = null, hops = 0, qSel = 'auto', levels = [];
+  const qNorm = (x) => { const m = String(x || '').match(/(\d{3,4})\s*p/i); return m ? m[1] + 'p' : ''; };
+  const isDirect = (x) => x.kind === 'hls' || x.kind === 'mp4';
+  const qOf = (x) => qNorm(x.quality) || qNorm(x.label);
+  function qualities() {
+    const set = new Set(); ((data && data.streams) || []).filter(isDirect).forEach((x) => { const q = qOf(x); if (q) set.add(q); });
+    levels.forEach((l) => set.add(l.h + 'p'));
+    return [...set].sort((a, b) => parseInt(b) - parseInt(a));
+  }
+  function renderQ() {
+    clear(qrow);
+    const mk = (label, val) => qrow.append(h('button', { class: 'chip' + (qSel === val ? ' on' : ''), onclick: () => pickQ(val) }, label));
+    mk('Otomatis', 'auto'); qualities().forEach((q) => mk(q, q));
+    qrow.append(h('button', { class: 'chip ghost', onclick: openServers }, 'Server lain'));
+  }
+  function pickQ(val) {
+    haptic(); qSel = val; renderQ();
+    if (hls && levels.length) {
+      if (val === 'auto') { hls.currentLevel = -1; return; }
+      const l = levels.find((x) => x.h + 'p' === val); if (l) { hls.currentLevel = l.i; return; }
+    }
+    const list = ((data && data.streams) || []).filter(isDirect);
+    let pref = ''; try { pref = localStorage.getItem(SRV) || ''; } catch {}
+    const pick = val === 'auto' ? (list.find((x) => x.server === pref) || list[0]) : list.find((x) => qOf(x) === val);
+    if (pick) { hops = 0; choose(pick); } else toast('Resolusi ini tidak tersedia');
+  }
+  function openServers() {
+    const sh = openSheet({ title: 'Server lain', content: h('div', { class: 'col gap' }, ...((data && data.streams) || []).map((x) => h('button', { class: 'btn tonal' + (cur && cur.id === x.id ? ' filled' : ''), onclick: () => { sh.close(); hops = 0; choose(x); } }, x.label + (x.kind === 'embed' ? ' (bingkai)' : x.kind === 'iframe' ? ' (bingkai)' : '')))) });
+  }
   function failover(msg) {
     const list = (data && data.streams) || [], i = list.findIndex((x) => x.id === (cur && cur.id)), nxt = list[i + 1];
     if (nxt && hops < 8) { hops++; toast('Server gagal, mencoba ' + nxt.label); choose(nxt); } else err(msg);
@@ -276,8 +304,12 @@ export function animeWatch(root, id, epStr) {
     const v = h('video', { playsinline: true, autoplay: true, preload: 'auto', disablepictureinpicture: false });
     (subs || []).filter((s) => /\.vtt(\?|$)/i.test(s.url)).forEach((s, i) => v.append(h('track', { kind: 'subtitles', src: px(s.url, ref), srclang: s.lang || 'id', label: s.label || s.lang || 'Sub', default: i === 0 ? true : null })));
     stage.append(v, controls(v, frame));
+    const mine = token;
+    const wd = setTimeout(() => { if (mine === token && v.readyState < 2) failover('Server terlalu lambat.'); }, 15000);
+    v.addEventListener('loadeddata', () => clearTimeout(wd));
+    v.addEventListener('playing', () => { clearTimeout(wd); try { localStorage.setItem(SRV, cur.server); } catch {} });
     let triedDirect = false;
-    const direct = () => { if (triedDirect) return failover('Video gagal diputar. Coba server lain.'); triedDirect = true; if (hls) { hls.destroy(); hls = null; } v.src = url; v.play().catch(() => {}); };
+    const direct = () => { if (mine !== token) return; if (triedDirect) return failover('Video gagal diputar. Coba server lain.'); triedDirect = true; if (hls) { hls.destroy(); hls = null; } v.src = url; v.play().catch(() => {}); };
     v.addEventListener('error', direct);
     if (kind === 'hls') {
       (async () => {
@@ -286,6 +318,10 @@ export function animeWatch(root, id, epStr) {
           if (Hls.isSupported()) {
             hls = new Hls({ enableWorker: true });
             hls.on(Hls.Events.ERROR, (_, e) => { if (e.fatal) direct(); });
+            hls.on(Hls.Events.MANIFEST_PARSED, () => {
+              levels = hls.levels.map((l, i) => ({ h: l.height, i })).filter((l) => l.h); renderQ();
+              if (qSel !== 'auto') { const l = levels.find((x) => x.h + 'p' === qSel); if (l) hls.currentLevel = l.i; }
+            });
             hls.loadSource(px(url, ref)); hls.attachMedia(v);
           } else if (v.canPlayType('application/vnd.apple.mpegurl')) v.src = px(url, ref);
           else direct();
@@ -299,8 +335,8 @@ export function animeWatch(root, id, epStr) {
     const my = ++token; cur = st;
     if (hls) { hls.destroy(); hls = null; }
     frame.classList.remove('hide-ui'); clear(stage); clear(note); stage.append(h('div', { class: 'loader' }));
-    [...servers.children].forEach((c, i) => c.classList.toggle('on', data.streams[i].id === st.id));
-    try { localStorage.setItem(SRV, st.server); } catch {}
+    levels = []; renderQ();
+    if (!isDirect(st)) { try { localStorage.setItem(SRV, st.server); } catch {} }
     try {
       if (st.kind === 'play') {
         const r = await aapi('/anime/play', { u: st.url });
@@ -314,14 +350,14 @@ export function animeWatch(root, id, epStr) {
   }
 
   async function load() {
-    clear(stage); stage.append(h('div', { class: 'loader' })); clear(note); clear(servers);
+    clear(stage); stage.append(h('div', { class: 'loader' })); clear(note); clear(qrow);
     try {
       data = await aapi(`/anime/episode/${id}/${ep}`);
       if (!alive) return;
       const list = data.streams || [];
-      list.forEach((st) => servers.append(h('button', { class: 'chip', onclick: () => { haptic(); hops = 0; choose(st); } }, st.label)));
+      renderQ();
       let pref = ''; try { pref = localStorage.getItem(SRV) || ''; } catch {}
-      const first = list.find((s) => s.server === pref) || list[0];
+      const dl = list.filter(isDirect), first = dl.find((s) => s.server === pref) || dl[0] || list[0];
       pushHist({ id, title: (detail && detail.title) || data.title || 'Anime', image: detail && detail.image, ep });
       if (first) choose(first);
     } catch (e) { if (!alive) return; clear(stage); stage.append(errorBox(e.message, load)); note.append(hint()); }
