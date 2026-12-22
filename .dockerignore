@@ -1,0 +1,6 @@
+vendor
+__pycache__
+*.pyc
+.vercelignore
+vercel.json
+api

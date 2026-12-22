@@ -72,3 +72,12 @@ Scraper `scrapers/nonton.py` (port dari `vendor/nonton-anime.js`). ID anime = sl
 1. Unggah folder proyek ini ke GitHub, lalu di vercel.com → Add New → Project → pilih repo-nya (Framework: Other, tanpa build command). Atau: `npm i -g vercel && vercel --prod` dari folder ini.
 2. Opsional (Settings → Environment Variables): `NONTON_URLS`, `ANIME_PROXY`.
 3. Batasan Vercel: fungsi serverless dibatasi waktu (maks 60 dtk di konfigurasi ini) dan ukuran respons ±4,5 MB, sehingga **streaming musik (proxy YouTube) tidak bisa berjalan**, dan video anime diputar langsung dari sumbernya (tanpa proxy). Komik dan daftar anime berjalan normal. Untuk semua fitur gunakan VPS / Render / Railway / Fly.io (`python app.py` atau `gunicorn app:app`).
+- Jika Komiku menolak IP Vercel ("Semua sumber Komiku tidak bisa diakses"): isi env `KOMIKU_PROXY` (mis. `http://user:pass@host:port`) atau jalankan di VPS/lokal. Wilayah fungsi diset ke Singapura (`sin1`).
+
+## Hosting server biasa (Render / Koyeb / Railway / Docker) — disarankan untuk musik & video
+Server ini mendukung streaming panjang (musik, video anime) yang tidak bisa di Vercel.
+- **Render**: unggah ke GitHub → render.com → New → Blueprint (membaca `render.yaml`) atau Web Service dengan Start Command dari `Procfile`. Pilih region Singapore.
+- **Koyeb / Railway / Fly.io**: deploy dari repo (memakai `Dockerfile`/`Procfile`).
+- **Docker**: `docker build -t komik-musik . && docker run -p 8000:8000 komik-musik`
+- Catatan: IP datacenter sering diblokir YouTube/Komiku/situs anime. Bila ya, isi env `YT_PROXY` (musik), `KOMIKU_PROXY` (komik), `ANIME_PROXY` (anime) dengan proxy residensial, atau jalankan di HP/PC sendiri.
+- Jangan pakai `vercel.json`/folder `api` pada hosting ini (boleh dihapus).

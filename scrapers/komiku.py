@@ -33,6 +33,9 @@ GENRES = [
 ]
 
 _session = requests.Session()
+_PROXY = os.getenv("KOMIKU_PROXY") or os.getenv("ANIME_PROXY")  # opsional: proxy keluar (mis. saat IP hosting diblokir)
+if _PROXY:
+    _session.proxies.update({"http": _PROXY, "https": _PROXY})
 _session.headers.update(HEADERS)
 _cache: dict[str, tuple[float, object]] = {}
 _hrefs: dict[str, str] = {}  # slug -> URL asli dari hasil scrape
@@ -175,16 +178,19 @@ def home(page: int = 1, genre: str | None = None, seed: str | None = None) -> li
             ("genre", rng.choice(GENRES), rng.randint(1, 3)),
         ]
 
+    errs: list[str] = []
+
     def run(job):
         try:
             return fetch_list(*job)
-        except Exception:  # satu sumber gagal tidak boleh menggagalkan semuanya
+        except Exception as e:  # satu sumber gagal tidak boleh menggagalkan semuanya
+            errs.append(re.sub(r"\s+", " ", str(e))[:140])
             return None
 
     with ThreadPoolExecutor(max_workers=6) as ex:
         results = list(ex.map(run, jobs))
     if all(r is None for r in results):
-        raise RuntimeError("Semua sumber Komiku tidak bisa diakses")
+        raise RuntimeError("Semua sumber Komiku tidak bisa diakses" + (": " + errs[0] if errs else ""))
     seen, merged = set(), []
     for r in results:
         for c in r or []:
@@ -458,7 +464,7 @@ def fetch_image(url: str) -> tuple[bytes, str]:
         host = requests.utils.urlparse(url)
         ref = BASE + "/" if _komiku_host(url) else (f"https://avanime.id/" if "avanime" in (host.hostname or "") else f"{host.scheme}://{host.netloc}/")
         h = dict(headers, Referer=ref)
-        r = requests.get(url, timeout=25, headers={"User-Agent": HEADERS["User-Agent"], **h}, allow_redirects=False)
+        r = requests.get(url, timeout=25, headers={"User-Agent": HEADERS["User-Agent"], **h}, allow_redirects=False, proxies={"http": _PROXY, "https": _PROXY} if _PROXY else None)
         if r.is_redirect and r.headers.get("Location"):
             url = requests.compat.urljoin(url, r.headers["Location"])
             if not image_allowed(url):
