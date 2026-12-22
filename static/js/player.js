@@ -2,6 +2,7 @@ import { S, save, emit, on, recordRead, streakInfo } from './store.js';
 import { toast } from './util.js';
 import { api } from './util.js';
 
+const fq = (t) => (t && t.title ? '?t=' + encodeURIComponent(t.title) + '&a=' + encodeURIComponent(t.artist || '') + '&d=' + (t.duration || 0) : '');
 // Pemutar audio: elemen <audio> biasa yang memutar stream dari server (/api/music/stream/<id>),
 // jadi tidak ada video/iframe sama sekali. Mode demo (MOCK) memakai mesin simulasi tanpa suara.
 const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
@@ -20,7 +21,7 @@ class AudioEngine {
     addEventListener('pointerdown', unlock);
   }
   async init() {}
-  load(id) { this.a.src = '/api/music/stream/' + id; this.a.play().catch(() => {}); }
+  load(id, dur, t) { this.a.src = '/api/music/stream/' + id + fq(t); this.a.play().catch(() => {}); }
   play() { this.a.play().catch(() => {}); }
   pause() { this.a.pause(); }
   stop() { this.a.pause(); this.a.removeAttribute('src'); this.a.load(); }
@@ -76,7 +77,7 @@ async function onError() {
   P.errs++;
   const id = P.track && P.track.id;
   let why = 'Lagu ini tidak bisa diputar';
-  try { const r = await fetch('/api/music/audio/' + id); if (!r.ok) why = (await r.json()).error || why; } catch {}
+  try { const r = await fetch('/api/music/audio/' + id + fq(P.track)); if (!r.ok) why = (await r.json()).error || why; } catch {}
   if (/not a bot|sign in/i.test(why)) why = 'YouTube memblokir IP server ini (cek bot). Jalankan di HP/PC rumah atau isi YT_PROXY.';
   toast(why.slice(0, 140) + (P.queue.length > 1 ? ' — lanjut ke berikutnya' : ''), { ms: 4500 });
   if (P.errs < 4 && P.queue.length > 1) next(true); else { P.playing = false; emit('player'); }
@@ -115,7 +116,7 @@ export async function playIndex(i, startAt = 0) {
   P.index = i; P.loading = true; P.time = startAt; P.heard = 0; P.counted = false; P.playId = Date.now(); P.dur = P.queue[i].duration || 0;
   emit('player'); persist();
   await ensureEngine();
-  P.engine.load(P.track.id, P.track.duration);
+  P.engine.load(P.track.id, P.track.duration, P.track);
   if (startAt) setTimeout(() => P.engine.seek(startAt), 700);
   P.engine.vol(S.settings.volume);
   startTick(); mediaMeta();

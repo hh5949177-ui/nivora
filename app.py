@@ -348,11 +348,34 @@ def _mm(vid):
     return admusify if len(vid) > 11 and vid.startswith("a") else music
 
 
+def _fallback_track():
+    """Bila YouTube menolak (cek bot di IP hosting): cari lagu yang sama di ADMUSIFY memakai judul/artis dari klien."""
+    t = (request.args.get("t") or "").strip()[:120]
+    if not t:
+        return None
+    a = (request.args.get("a") or "").strip()[:80]
+    d = request.args.get("d", 0, type=int)
+    try:
+        hits = admusify.search(f"{t} {a}".strip(), 5)
+    except Exception:  # noqa: BLE001
+        return None
+    if d:
+        near = [h for h in hits if abs((h.get("duration") or 0) - d) <= 10]
+        hits = near or hits
+    return hits[0]["id"] if hits else None
+
+
 @app.get("/api/music/audio/<vid>")
 def music_audio(vid):
     """Cek apakah audio tersedia (dipakai UI untuk menampilkan alasan error yang jelas)."""
     try:
-        i = _mm(vid).audio_info(vid)
+        try:
+            i = _mm(vid).audio_info(vid)
+        except Exception:  # noqa: BLE001
+            alt = _fallback_track() if _mm(vid) is music else None
+            if not alt:
+                raise
+            i = admusify.audio_info(alt)
         return ok({"mime": i["mime"], "bitrate": i["bitrate"], "length": i["length"], "full": i.get("full")})
     except Exception as e:  # noqa: BLE001
         return fail(e, getattr(e, "code", 502))
@@ -364,7 +387,14 @@ def music_stream(vid):
     if MOCK:
         return ("", 404)
     try:
-        up = _mm(vid).open_stream(vid, _clamp_range(request.headers.get("Range")))
+        rng = _clamp_range(request.headers.get("Range"))
+        try:
+            up = _mm(vid).open_stream(vid, rng)
+        except Exception:  # noqa: BLE001
+            alt = _fallback_track() if _mm(vid) is music else None
+            if not alt:
+                raise
+            up = admusify.open_stream(alt, rng)
     except Exception as e:  # noqa: BLE001
         app.logger.warning("stream %s gagal: %r", vid, e)
         return jsonify({"error": str(e)}), getattr(e, "code", 502)
