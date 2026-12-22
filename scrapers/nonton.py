@@ -464,10 +464,26 @@ def episode(slug: str, ep: int, base: str | None = None) -> dict:
     def go():
         d = detail(slug, base)
         cur = next((e for e in d["episodes"] if e["number"] == ep), None)
+        text = ub = None
+        if not cur:  # daftar episode bisa tak lengkap (halaman hanya memuat sebagian): coba tebak URL dari pola episode yang ada
+            guesses = []
+            for e in d["episodes"][:1]:
+                m = re.match(r"^(.*?episode-)(\d+)(.*)$", e["slug"])
+                if m:
+                    guesses.append(f"{m.group(1)}{ep}{m.group(3)}")
+            guesses += [f"{slug}-episode-{ep}", f"{d['slug']}-episode-{ep}"]
+            for g in dict.fromkeys(guesses):
+                try:
+                    text, ub = fetch("/" + g, base=base, timeout=15)
+                    cur = {"number": ep, "slug": g, "url": f"{ub}/{g}", "title": f"Episode {ep}"}
+                    break
+                except RuntimeError:
+                    continue
         if not cur:
             have = ", ".join(str(e["number"]) for e in d["episodes"][:30]) or "-"
-            raise RuntimeError(f"Episode {ep} tidak ada di halaman anime. Tersedia: {have}")
-        text, ub = fetch(cur["url"], base=base)
+            raise RuntimeError(f"Episode {ep} tidak ditemukan (belum tayang atau alamatnya berbeda). Tersedia di halaman: {have}")
+        if text is None:
+            text, ub = fetch(cur["url"], base=base)
         soup = BeautifulSoup(text, "html.parser")
         streams, seen = [], set()
 
