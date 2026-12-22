@@ -81,3 +81,8 @@ Server ini mendukung streaming panjang (musik, video anime) yang tidak bisa di V
 - **Docker**: `docker build -t komik-musik . && docker run -p 8000:8000 komik-musik`
 - Catatan: IP datacenter sering diblokir YouTube/Komiku/situs anime. Bila ya, isi env `YT_PROXY` (musik), `KOMIKU_PROXY` (komik), `ANIME_PROXY` (anime) dengan proxy residensial, atau jalankan di HP/PC sendiri.
 - Jangan pakai `vercel.json`/folder `api` pada hosting ini (boleh dihapus).
+
+## Akses dari mana saja tanpa Vercel (disarankan)
+YouTube, Komiku dan situs anime memblokir IP datacenter (Vercel/Render). Jalankan di HP (Termux) lalu buka lewat Cloudflare Tunnel:
+`APP_PASSWORD=rahasia123 sh tunnel.sh` → salin alamat `https://...trycloudflare.com`. Alamat berubah tiap dijalankan ulang.
+`APP_PASSWORD` (opsional) menambah kata sandi dasar; wajib bila alamat dibagikan.

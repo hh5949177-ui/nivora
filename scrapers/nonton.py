@@ -55,7 +55,7 @@ def fetch(path: str, *, json_mode: bool = False, base: str | None = None, timeou
     errs = []
     for b in _bases(base):
         url = path if path.startswith("http") else b + path
-        for attempt in range(3):
+        for attempt in range(1 if os.getenv("VERCEL") else 3):  # di serverless: gagal cepat (batas waktu fungsi)
             try:
                 r = _s.get(
                     url,
@@ -66,7 +66,7 @@ def fetch(path: str, *, json_mode: bool = False, base: str | None = None, timeou
                         "Referer": b + "/",
                         "Origin": b,
                     },
-                    timeout=timeout,
+                    timeout=min(timeout, 8) if os.getenv("VERCEL") else timeout,
                 )
                 low = r.text[:4000].lower() if not json_mode else ""
                 if r.status_code >= 400 or "just a moment" in low or "cf-chl" in low or "checking your browser" in low:

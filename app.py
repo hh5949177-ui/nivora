@@ -99,6 +99,18 @@ def diag():
     return ok(out)
 
 
+@app.before_request
+def _gate():
+    """Opsional: kata sandi dasar (env APP_PASSWORD) bila aplikasi dibuka ke internet (mis. lewat tunnel)."""
+    pw = os.getenv("APP_PASSWORD")
+    if not pw or request.path == "/api/health":
+        return None
+    a = request.authorization
+    if a and a.password == pw:
+        return None
+    return Response("Masukkan kata sandi", 401, {"WWW-Authenticate": 'Basic realm="Komik Musik"'})
+
+
 @app.get("/api/health")
 def health():
     return ok({"mock": MOCK, "serverless": bool(os.getenv("VERCEL"))})

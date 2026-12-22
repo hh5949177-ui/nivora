@@ -77,6 +77,7 @@ async function onError() {
   const id = P.track && P.track.id;
   let why = 'Lagu ini tidak bisa diputar';
   try { const r = await fetch('/api/music/audio/' + id); if (!r.ok) why = (await r.json()).error || why; } catch {}
+  if (/not a bot|sign in/i.test(why)) why = 'YouTube memblokir IP server ini (cek bot). Jalankan di HP/PC rumah atau isi YT_PROXY.';
   toast(why.slice(0, 140) + (P.queue.length > 1 ? ' — lanjut ke berikutnya' : ''), { ms: 4500 });
   if (P.errs < 4 && P.queue.length > 1) next(true); else { P.playing = false; emit('player'); }
 }
