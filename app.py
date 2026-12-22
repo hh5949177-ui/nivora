@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import random
+import re
 import secrets
 from pathlib import Path
 
@@ -191,6 +192,19 @@ def anime_embed():
         return Response(f"<body style='font:14px sans-serif;padding:18px;color:#999;background:#111'>Gagal memuat pemutar: {str(e)[:160]}</body>", 502, mimetype="text/html")
 
 
+def _clamp_range(rng):
+    """Di Vercel respons dibatasi ±4,5 MB: pecah video jadi potongan Range ≤3,8 MB (pemutar meminta potongan berikutnya sendiri)."""
+    if not os.getenv("VERCEL"):
+        return rng
+    m = re.match(r"bytes=(\d*)-(\d*)", rng or "")
+    if m and not m.group(1):
+        return rng
+    start = int(m.group(1)) if m and m.group(1) else 0
+    end = int(m.group(2)) if m and m.group(2) else None
+    cap = start + 3_800_000 - 1
+    return f"bytes={start}-{cap if end is None or end > cap else end}"
+
+
 @app.get("/api/anime/proxy")
 def anime_proxy():
     """Proxy media (mp4/HLS/subtitle) dengan Referer situs asli + Range; playlist HLS ditulis ulang."""
@@ -199,7 +213,7 @@ def anime_proxy():
     url = request.args.get("u", "")
     try:
         ref = request.args.get("ref") or None
-        up = nonton.open_media(url, request.headers.get("Range"), _base(), ref)
+        up = nonton.open_media(url, _clamp_range(request.headers.get("Range")), _base(), ref)
     except Exception as e:  # noqa: BLE001
         return fail(e)
     ctype = up.headers.get("Content-Type", "application/octet-stream")
@@ -209,6 +223,9 @@ def anime_proxy():
     if "mpegurl" in ctype.lower() or url.split("?")[0].lower().endswith(".m3u8"):
         body = nonton.rewrite_m3u8(up.text, up.url, lambda u: "/api/anime/proxy?u=" + _q(u, safe="") + ("&ref=" + _q(ref, safe="") if ref else ""))
         return Response(body, mimetype="application/vnd.apple.mpegurl", headers={"Cache-Control": "no-store"})
+    if os.getenv("VERCEL") and up.status_code == 200 and int(up.headers.get("Content-Length") or 0) > 4_000_000:
+        up.close()
+        return Response("Sumber video tidak mendukung potongan (Range); tidak bisa dialirkan lewat Vercel", status=502)
     hdr = {k: v for k, v in up.headers.items() if k.lower() in ("content-length", "content-range", "accept-ranges", "content-type")}
     hdr.setdefault("Accept-Ranges", "bytes")
     return Response(up.iter_content(64 * 1024), status=up.status_code, headers=hdr)

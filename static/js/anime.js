@@ -150,7 +150,7 @@ const loadHls = () => hlsPromise || (hlsPromise = new Promise((res, rej) => {
 // di Vercel (serverless) proxy video tidak bisa dipakai (batas ukuran/waktu) -> video langsung dari sumbernya
 let DIRECT = false;
 fetch('/api/health').then((r) => r.json()).then((j) => { DIRECT = !!(j.data && j.data.serverless); }).catch(() => {});
-const px = (u, ref) => DIRECT ? u : '/api/anime/proxy?u=' + encodeURIComponent(u) + (ref ? '&ref=' + encodeURIComponent(ref) : '') + (S.settings.animeBase ? '&base=' + encodeURIComponent(S.settings.animeBase) : '');
+const px = (u, ref) => '/api/anime/proxy?u=' + encodeURIComponent(u) + (ref ? '&ref=' + encodeURIComponent(ref) : '') + (S.settings.animeBase ? '&base=' + encodeURIComponent(S.settings.animeBase) : '');
 const SRV = 'km:anime-srv';
 
 // ---------------------------------------------------- kontrol pemutar kustom
